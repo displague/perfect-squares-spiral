@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perfect Square Spiral</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@400;600&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#020209; overflow:hidden; cursor:grab; user-select:none; }
+  body:active { cursor:grabbing; }
+  canvas { display:block; }
+
+  #ui {
+    position:fixed; top:24px; left:24px;
+    color:#b0c8f0; font-family:'Space Mono',monospace; font-size:11px; line-height:1;
+    background:rgba(2,5,25,0.88); padding:16px 18px; border-radius:4px;
+    border:1px solid rgba(80,130,220,0.18); backdrop-filter:blur(6px); max-width:236px;
+  }
+  #ui .title { font-family:'Cinzel',serif; font-size:13px; color:#e8d880; letter-spacing:.05em; margin-bottom:12px; line-height:1.3; }
+  #ui .eq { color:#c0d8ff; font-size:11px; margin-bottom:12px; padding:7px 9px; background:rgba(40,80,160,0.18); border-left:2px solid rgba(80,140,255,0.4); line-height:1.6; }
+  .legend-row { display:flex; align-items:center; gap:8px; margin-bottom:7px; line-height:1.4; }
+  .dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; box-shadow:0 0 6px currentColor; }
+  .dot.gold  { background:#ffd700; color:#ffd700; }
+  .dot.cyan  { background:#22ddff; color:#22ddff; opacity:.75; }
+  .dot.blue  { background:#3366cc; color:#3366cc; }
+  .hr { border:none; border-top:1px solid rgba(80,120,220,0.2); margin:10px 0; }
+  #ui .hint { color:#44586a; font-size:10px; margin-top:10px; line-height:1.6; }
+
+  #hotkeyPanel { margin-top:10px; }
+  .hk-row { display:flex; align-items:center; gap:7px; margin-bottom:5px; font-size:10px; color:#334455; transition:color .15s; line-height:1.3; }
+  .hk-row.on { color:#99bbdd; }
+  .hk-key { display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border:1px solid rgba(80,130,220,0.22); border-radius:3px; font-size:10px; color:#3a5570; flex-shrink:0; font-weight:700; }
+  .hk-row.on .hk-key { border-color:rgba(170,200,255,0.45); color:#b0ccff; }
+
+  #counter { position:fixed; bottom:18px; right:18px; font-family:'Space Mono',monospace; font-size:10px; color:#334466; text-align:right; line-height:1.7; }
+  #counter span { color:#8899bb; }
+
+  #tooltip {
+    position:fixed; pointer-events:none; display:none;
+    font-family:'Space Mono',monospace; font-size:11px; line-height:1.65;
+    background:rgba(2,5,25,0.92); border:1px solid rgba(80,130,220,0.3); border-radius:4px;
+    padding:10px 13px; backdrop-filter:blur(8px); z-index:100; max-width:210px;
+    transform:translate(14px,-50%);
+  }
+  #tooltip.perfect   { border-color:rgba(255,215,0,.55); box-shadow:0 0 18px rgba(255,200,0,.15); }
+  #tooltip.imperfect { border-color:rgba(34,221,255,.35); box-shadow:0 0 14px rgba(34,221,255,.08); }
+  .tt-type  { font-size:9px; letter-spacing:.12em; text-transform:uppercase; margin-bottom:5px; opacity:.7; }
+  #tooltip.perfect   .tt-type  { color:#ffd700; }
+  #tooltip.imperfect .tt-type  { color:#22ddff; }
+  .tt-coords { color:#c8dcff; }
+  .tt-z      { margin-top:5px; }
+  #tooltip.perfect   .tt-z { color:#ffd060; }
+  #tooltip.imperfect .tt-z { color:#88ccdd; }
+  .tt-eq   { color:#445566; font-size:10px; margin-top:3px; }
+  .tt-prim { color:#7799bb; font-size:10px; margin-top:3px; }
+  .tt-fac  { color:#cc77bb; font-size:10px; margin-top:3px; }
+
+  .info-panel {
+    position:fixed; right:18px; font-family:'Space Mono',monospace; font-size:10px;
+    background:rgba(2,5,25,0.9); border-radius:4px; padding:10px 13px;
+    backdrop-filter:blur(6px); line-height:1.75; max-width:234px; pointer-events:none;
+    display:none;
+  }
+  #arcInfo      { bottom:52px; border:1px solid rgba(255,100,50,.3);  color:#ff9955; }
+  #interiorInfo { bottom:52px; border:1px solid rgba(50,255,100,.25); color:#55ee88; right:270px; }
+  #archSpiralInfo { bottom:52px; border:1px solid rgba(255,180,40,.3); color:#ffcc55; right:520px; }
+  #theoInfo       { bottom:52px; border:1px solid rgba(255,80,200,.3); color:#ff88dd; right:270px; }
+  #fingerprintInfo { bottom:52px; left:18px;  border:1px solid rgba(255,120,235,.3); color:#ff9ae0; }
+  #gaussInfo       { bottom:52px; left:258px; border:1px solid rgba(50,255,190,.3);  color:#55ffcc; }
+  #eulerInfo       { bottom:168px; left:18px; border:1px solid rgba(120,200,255,.35); color:#9ac8ff; max-width:270px; }
+  .info-head { font-size:9px; letter-spacing:.12em; margin-bottom:5px; opacity:.85; }
+  .info-cost { color:#d14a4a; margin-top:5px; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div class="title">Perfect Square<br>Spiral</div>
+  <div class="eq">z = √(x² + y²)<br>Spine ⊥ plane when z ∈ ℤ</div>
+  <div class="legend-row"><div class="dot gold"></div><div>x²+y²=n² → z integer<br><span style="color:#4a5f72;font-size:10px">Pythagorean spine pts</span></div></div>
+  <div class="legend-row"><div class="dot cyan"></div><div>z ∉ ℤ — imperfect sums<br><span style="color:#4a5f72;font-size:10px">Fractional z between rings</span></div></div>
+  <div class="legend-row"><div class="dot blue"></div><div>Conical helix spine</div></div>
+  <hr class="hr">
+  <div id="hotkeyPanel"></div>
+  <div class="hint">Hover · Drag · Scroll zoom<br>Dbl-click: resume auto-rotate</div>
+</div>
+
+<div id="tooltip">
+  <div class="tt-type"   id="tt-type"></div>
+  <div class="tt-coords" id="tt-coords"></div>
+  <div class="tt-z"      id="tt-z"></div>
+  <div class="tt-eq"     id="tt-eq"></div>
+  <div class="tt-prim"   id="tt-prim"></div>
+  <div class="tt-fac"    id="tt-fac"></div>
+</div>
+
+<div id="counter"><span id="cPerfect">—</span> spine pts<br><span id="cImperfect">—</span> fractional pts</div>
+<div id="arcInfo"      class="info-panel"></div>
+<div id="interiorInfo" class="info-panel"></div>
+<div id="archSpiralInfo" class="info-panel"></div>
+<div id="theoInfo"       class="info-panel"></div>
+<div id="fingerprintInfo" class="info-panel"></div>
+<div id="gaussInfo"       class="info-panel"></div>
+<div id="eulerInfo"       class="info-panel"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+// ── Scene ─────────────────────────────────────────────────────────────────
+const scene    = new THREE.Scene();
+scene.background = new THREE.Color(0x020209);
+scene.fog      = new THREE.FogExp2(0x020209, 0.012);
+const camera   = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 2000);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ── Math helpers ──────────────────────────────────────────────────────────
+function isPerfectSquare(n){ const s=Math.round(Math.sqrt(n)); return s*s===n; }
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){const t=b;b=a%b;a=t;} return a||1; }
+// Arc length of conical helix (r(t)=t, y(t)=t) : ∫₀ᵀ √(2+s²) ds
+function helixArcLen(T){
+  if(T<=0) return 0;
+  return (T/2)*Math.sqrt(2+T*T)+Math.log(T+Math.sqrt(2+T*T))-Math.log(Math.SQRT2);
+}
+function mkLine(pts, color, opacity, additive=true){
+  return new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, opacity, transparent:true,
+      ...(additive?{blending:THREE.AdditiveBlending}:{}) })
+  );
+}
+
+// ── Number theory helpers ──────────────────────────────────────────────────
+function isPrimeInt(n){ n=Math.abs(n); if(n<2)return false; if(n%2===0)return n===2;
+  for(let i=3;i*i<=n;i+=2) if(n%i===0) return false; return true; }
+function factorizeInt(n){ n=Math.abs(n); const f=[];
+  for(let p=2;p*p<=n;p++){ while(n%p===0){ f.push(p); n=n/p; } }
+  if(n>1) f.push(n); return f; }
+function factorStr(n){
+  if(n<2) return `${n}`;
+  const fs=factorizeInt(n), m=new Map();
+  fs.forEach(p=>m.set(p,(m.get(p)||0)+1));
+  return [...m.entries()].map(([p,e])=>e>1?`${p}^${e}`:`${p}`).join('·');
+}
+// Primes ≡1 (mod 4) dividing n — these generate sum-of-two-squares multiplicity
+function primes1mod4(n){ return [...new Set(factorizeInt(n).filter(p=>p%4===1))]; }
+
+// ── Gaussian integers ℤ[i] ──────────────────────────────────────────────────
+function gNorm(x){ return x[0]*x[0]+x[1]*x[1]; }
+function gMul(x,y){ return [x[0]*y[0]-x[1]*y[1], x[0]*y[1]+x[1]*y[0]]; }
+function gMod(x,y){                     // x mod y, nearest-integer rounding
+  const n=gNorm(y); if(n===0) return [0,0];
+  const re=Math.round((x[0]*y[0]+x[1]*y[1])/n);
+  const im=Math.round((x[1]*y[0]-x[0]*y[1])/n);
+  const qy=gMul([re,im],y);
+  return [x[0]-qy[0], x[1]-qy[1]];
+}
+function gGCD(x,y){ while(gNorm(y)>0){ const r=gMod(x,y); x=y; y=r; } return x; }
+// a+bi is a Gaussian prime iff: (on axis) |coord| is a rational prime ≡3 mod4,
+// or (off axis) its norm a²+b² is a rational prime (2 or ≡1 mod4).
+function isGaussPrime(a,b){
+  if(a===0&&b===0) return false;
+  if(a===0||b===0){ const m=Math.abs(a||b); return isPrimeInt(m) && (m%4===3); }
+  return isPrimeInt(a*a+b*b);
+}
+
+// ── Colormap: indigo (sparse) → gold → hot magenta (dense) ──────────────────
+function lerp3(a,b,t){ return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; }
+function ramp(t){
+  t=Math.max(0,Math.min(1,t));
+  const c0=[40,46,150], c1=[255,200,60], c2=[255,100,235];
+  const rgb = t<0.5 ? lerp3(c0,c1,t*2) : lerp3(c1,c2,(t-0.5)*2);
+  return (Math.round(rgb[0])<<16)|(Math.round(rgb[1])<<8)|Math.round(rgb[2]);
+}
+
+// ── Orbit state ───────────────────────────────────────────────────────────
+const CENTER = new THREE.Vector3(0,0,0);
+let orbitTheta=0.5, orbitPhi=0.92, orbitR=72, autoRotate=true;
+
+// ── Scene group (rebuilt on zoom) ─────────────────────────────────────────
+let sceneGroup = new THREE.Group();
+scene.add(sceneGroup);
+
+// ── Persistent overlay groups ─────────────────────────────────────────────
+const imagGroup = new THREE.Group();
+const triGroup  = new THREE.Group();
+const arcGroup  = new THREE.Group();
+const chainGroup= new THREE.Group();
+const intGroup  = new THREE.Group();
+const archGroup = new THREE.Group();   // Archimedean spiral
+const theoGroup = new THREE.Group();   // Spiral of Theodorus
+const fpGroup   = new THREE.Group();   // Factorization fingerprint
+const gaussGroup= new THREE.Group();   // Gaussian primes
+const eulerGroup= new THREE.Group();   // Euler two-squares factoring
+scene.add(imagGroup, triGroup, arcGroup, chainGroup, intGroup, archGroup, theoGroup, fpGroup, gaussGroup, eulerGroup);
+
+// ── State ─────────────────────────────────────────────────────────────────
+let allPoints=[], currentMaxN=0, rebuildScheduled=false, hoveredPoint=null;
+let ringPop={}, ringPopMax=1;   // ring population n → #gold points at height n
+let showImag=false, showTri=false, showArc=false, showChains=false, showInt=false;
+let showArch=false, showTheo=false, showFP=false, showGauss=false, showEuler=false;
+let mouseX=-9999, mouseY=-9999;
+const _v=new THREE.Vector3();
+
+function clearGroup(g){
+  while(g.children.length){
+    const c=g.children[0];
+    if(c.geometry) c.geometry.dispose();
+    if(c.material)  c.material.dispose();
+    g.remove(c);
+  }
+}
+
+function maxNFromOrbit(r){ return Math.max(10,Math.min(200,Math.round(r*0.42))); }
+
+// ══════════════════════════════════════════════════════════════════════════
+// BUILD SCENE
+// ══════════════════════════════════════════════════════════════════════════
+function buildScene(MAX_N){
+  sceneGroup.traverse(o=>{ if(o.geometry)o.geometry.dispose(); if(o.material)o.material.dispose(); });
+  scene.remove(sceneGroup);
+  sceneGroup=new THREE.Group();
+  scene.add(sceneGroup);
+  allPoints=[];
+
+  const perfPos=[], impPos=[], spineRings=new Set();
+
+  for(let a=-MAX_N;a<=MAX_N;a++){
+    for(let b=-MAX_N;b<=MAX_N;b++){
+      const r2=a*a+b*b;
+      if(r2===0||r2>MAX_N*MAX_N) continue;
+      const r=Math.sqrt(r2);
+      if(isPerfectSquare(r2)){
+        const ri=Math.round(r);
+        perfPos.push(a,ri,b);
+        spineRings.add(ri);
+        allPoints.push({px:a,py:ri,pz:b,a,b,r:ri,isPerfect:true});
+      } else {
+        impPos.push(a,r,b);
+        allPoints.push({px:a,py:r,pz:b,a,b,r,isPerfect:false});
+      }
+    }
+  }
+
+  document.getElementById('cPerfect').textContent  =(perfPos.length/3).toLocaleString();
+  document.getElementById('cImperfect').textContent=(impPos.length/3).toLocaleString();
+
+  // Ring population: # gold lattice points at each integer height n  (= r₂(n²))
+  ringPop={}; ringPopMax=1;
+  for(const p of allPoints){ if(p.isPerfect){ ringPop[p.r]=(ringPop[p.r]||0)+1; } }
+  for(const k in ringPop) ringPopMax=Math.max(ringPopMax, ringPop[k]);
+
+  const pg=new THREE.BufferGeometry();
+  pg.setAttribute('position',new THREE.Float32BufferAttribute(perfPos,3));
+  sceneGroup.add(new THREE.Points(pg,new THREE.PointsMaterial({color:0xffd700,size:.8,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false})));
+  sceneGroup.add(new THREE.Points(pg,new THREE.PointsMaterial({color:0xffaa00,size:2.8,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.18,transparent:true})));
+
+  const ig=new THREE.BufferGeometry();
+  ig.setAttribute('position',new THREE.Float32BufferAttribute(impPos,3));
+  sceneGroup.add(new THREE.Points(ig,new THREE.PointsMaterial({color:0x22ddff,size:.22,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.45,transparent:true})));
+
+  const hPts=[];
+  for(let t=.15;t<=MAX_N*.97;t+=.03) hPts.push(new THREE.Vector3(t*Math.cos(t),t,t*Math.sin(t)));
+  sceneGroup.add(mkLine(hPts,0x1133aa,.75));
+  sceneGroup.add(mkLine(hPts,0x2244cc,.22));
+
+  sceneGroup.add(mkLine([new THREE.Vector3(0,-.5,0),new THREE.Vector3(0,MAX_N+1.5,0)],0xffd060,.35));
+
+  spineRings.forEach(yy=>{
+    if(yy<1||yy>MAX_N) return;
+    const p1=[],p2=[];
+    for(let a=0;a<=Math.PI*2+.05;a+=.04){
+      p1.push(new THREE.Vector3(yy*Math.cos(a),yy,yy*Math.sin(a)));
+      p2.push(new THREE.Vector3((yy+.25)*Math.cos(a),yy,(yy+.25)*Math.sin(a)));
+    }
+    sceneGroup.add(mkLine(p1,0xffc800,.22));
+    sceneGroup.add(mkLine(p2,0xffaa00,.07));
+    sceneGroup.add(mkLine([new THREE.Vector3(-.55,yy,0),new THREE.Vector3(.55,yy,0)],0xffd700,.5));
+  });
+
+  for(let i=0;i<36;i++){
+    const a=(i/36)*Math.PI*2;
+    sceneGroup.add(mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(MAX_N*Math.cos(a),MAX_N,MAX_N*Math.sin(a))],0x0a1535,.35,false));
+  }
+
+  [3,6,9,14,18,24,32,42,55,70,90,115,150].filter(v=>v<MAX_N).forEach(yy=>{
+    if(spineRings.has(yy)) return;
+    const p=[];
+    for(let a=0;a<=Math.PI*2+.05;a+=.06) p.push(new THREE.Vector3(yy*Math.cos(a),yy,yy*Math.sin(a)));
+    sceneGroup.add(mkLine(p,0x112244,.2,false));
+  });
+
+  CENTER.set(0,MAX_N*.45,0);
+  scene.fog.density=0.012*(26/MAX_N);
+  camera.far=MAX_N*14;
+  camera.updateProjectionMatrix();
+  currentMaxN=MAX_N;
+
+  if(showImag)   buildImag(MAX_N);
+  if(showChains) buildChains();
+  if(showInt)    buildInterior(MAX_N);
+  if(showArch)   buildArch(MAX_N);
+  if(showTheo)   buildTheo(MAX_N);
+  if(showFP)     buildFingerprint(MAX_N);
+  if(showGauss)  buildGauss(MAX_N);
+  if(showArc   && hoveredPoint) buildArcViz(hoveredPoint);
+  if(showTri   && hoveredPoint) buildTriMap(hoveredPoint);
+  if(showEuler && hoveredPoint) buildEuler(hoveredPoint);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [I] IMAGINARY CONE
+// Using complex coords (ia, ib): z = √((ia)²+(ib)²) = i·√(a²+b²) = iN
+// → Points reflect below the apex along the imaginary axis.
+// This is the CAUSAL PAST of Minkowski's light cone — the full double-cone
+// of special relativity, with the present apex at the origin.
+// ══════════════════════════════════════════════════════════════════════════
+function buildImag(MAX_N){
+  clearGroup(imagGroup);
+  if(!showImag) return;
+
+  const pI=[], iI=[];
+  for(const p of allPoints){
+    if(p.isPerfect) pI.push(p.px,-p.py,p.pz);
+    else            iI.push(p.px,-p.py,p.pz);
+  }
+  const piG=new THREE.BufferGeometry(); piG.setAttribute('position',new THREE.Float32BufferAttribute(pI,3));
+  imagGroup.add(new THREE.Points(piG,new THREE.PointsMaterial({color:0xcc44ff,size:.8,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.7,transparent:true})));
+  imagGroup.add(new THREE.Points(piG,new THREE.PointsMaterial({color:0x9900cc,size:2.8,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.12,transparent:true})));
+  const iiG=new THREE.BufferGeometry(); iiG.setAttribute('position',new THREE.Float32BufferAttribute(iI,3));
+  imagGroup.add(new THREE.Points(iiG,new THREE.PointsMaterial({color:0xaa33ff,size:.2,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.22,transparent:true})));
+
+  for(let i=0;i<36;i++){
+    const a=(i/36)*Math.PI*2;
+    imagGroup.add(mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(MAX_N*Math.cos(a),-MAX_N,MAX_N*Math.sin(a))],0x330055,.28,false));
+  }
+  const ihP=[];
+  for(let t=.15;t<=MAX_N*.97;t+=.03) ihP.push(new THREE.Vector3(t*Math.cos(-t),-t,t*Math.sin(-t)));
+  imagGroup.add(mkLine(ihP,0x6611aa,.5));
+  imagGroup.add(mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(0,-MAX_N-1.5,0)],0xcc44ff,.22));
+
+  const pyths=[...new Set(allPoints.filter(p=>p.isPerfect).map(p=>p.r))];
+  pyths.forEach(yy=>{
+    const p=[];
+    for(let a=0;a<=Math.PI*2+.05;a+=.04) p.push(new THREE.Vector3(yy*Math.cos(a),-yy,yy*Math.sin(a)));
+    imagGroup.add(mkLine(p,0x881199,.16));
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [M] TRIANGLE MAP
+// For hovered Pythagorean point (a,b,n): draws the right triangle
+// and highlights ALL other integer pairs (x,y) with x²+y²=n² at this ring.
+// These are all ways to write n as a hypotenuse — tied to Gaussian integer
+// factorisation: n = (m+ni)(m-ni) in ℤ[i].
+// ══════════════════════════════════════════════════════════════════════════
+function buildTriMap(p){
+  clearGroup(triGroup);
+  if(!showTri||!p) return;
+
+  const O=new THREE.Vector3(0,0,0);
+  const foot=new THREE.Vector3(p.a,0,p.b);
+  const pt=new THREE.Vector3(p.px,p.py,p.pz);
+
+  triGroup.add(mkLine([O,foot,pt,O],0x00ff88,.8));
+  triGroup.add(mkLine([foot,pt],0x00ffaa,.9));
+  triGroup.add(mkLine([O,foot],0x00cc66,.4));
+
+  // Right-angle square at foot
+  const n3=new THREE.Vector3(p.px,0,p.pz).normalize().multiplyScalar(.65);
+  const up=new THREE.Vector3(0,.65,0);
+  triGroup.add(mkLine([foot.clone().sub(n3),foot.clone().sub(n3).add(up),foot.clone().add(up)],0x00ff88,.35));
+
+  // Imaginary extension when [i] active
+  if(showImag){
+    const ip=new THREE.Vector3(p.px,-p.py,p.pz);
+    triGroup.add(mkLine([pt,O,ip],0xcc44ff,.7));
+    const s=new THREE.Mesh(new THREE.SphereGeometry(.4,8,8),new THREE.MeshBasicMaterial({color:0xcc44ff,opacity:.7,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.copy(ip); triGroup.add(s);
+  }
+
+  if(!p.isPerfect) return;
+
+  const n=p.r;
+  const partners=allPoints.filter(q=>q.isPerfect&&q.r===n&&!(q.a===p.a&&q.b===p.b));
+
+  // Full ring at this z-level
+  const rp=[];
+  for(let a=0;a<=Math.PI*2+.05;a+=.02) rp.push(new THREE.Vector3(n*Math.cos(a),n,n*Math.sin(a)));
+  triGroup.add(mkLine(rp,0x00ff88,.22));
+
+  partners.forEach(q=>{
+    triGroup.add(mkLine([O,new THREE.Vector3(q.px,q.py,q.pz)],0xffaa00,.38));
+    const qf=new THREE.Vector3(q.a,0,q.b);
+    triGroup.add(mkLine([O,qf,new THREE.Vector3(q.px,q.py,q.pz)],0xffcc44,.22));
+    const s=new THREE.Mesh(new THREE.SphereGeometry(.3,6,6),new THREE.MeshBasicMaterial({color:0xffcc00,opacity:.55,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.set(q.px,q.py,q.pz); triGroup.add(s);
+  });
+
+  // Show primitive base if non-primitive
+  const g=gcd(Math.abs(p.a),Math.abs(p.b));
+  if(g>1){
+    const pa=p.a/g,pb=p.b/g,pr=p.r/g;
+    triGroup.add(mkLine([O,new THREE.Vector3(pa,pr,pb)],0xff6600,.65));
+    const s=new THREE.Mesh(new THREE.SphereGeometry(.5,8,8),new THREE.MeshBasicMaterial({color:0xff6600,opacity:.8,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.set(pa,pr,pb); triGroup.add(s);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [L] ARC LENGTH
+// Conical helix: r(t)=t, x=t·cos t, y=t, z=t·sin t
+// ds/dt = √((cos t-t·sin t)² + 1 + (sin t+t·cos t)²) = √(2+t²)
+// L(T) = ∫₀ᵀ √(2+s²) ds = (T/2)√(2+T²) + ln(T+√(2+T²)) − ln(√2)
+// For large T: L(T) ≈ T²/2, so L/T ≈ T/2 (grows without bound).
+// The angular position of height T on the helix is θ=T radians — so
+// Pythagorean points land at irrational angles (n rad) unless n is a
+// multiple of π, which no integer is. Radial deviation = distance from
+// (a,b) to helix projection at same height = ||(a,b) − n(cos n, sin n)||.
+// ══════════════════════════════════════════════════════════════════════════
+function buildArcViz(p){
+  clearGroup(arcGroup);
+  const el=document.getElementById('arcInfo');
+  if(!showArc||!p){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const T=p.py;
+  const L=helixArcLen(T);
+  const eucl=Math.sqrt(p.px*p.px+p.py*p.py+p.pz*p.pz);
+
+  // Highlight helix 0→T in orange
+  const aP=[];
+  for(let t=0;t<=T;t+=.04) aP.push(new THREE.Vector3(t*Math.cos(t),t,t*Math.sin(t)));
+  aP.push(new THREE.Vector3(T*Math.cos(T),T,T*Math.sin(T)));
+  arcGroup.add(mkLine(aP,0xff6633,.9));
+
+  // Radial line origin→point
+  arcGroup.add(mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(p.px,p.py,p.pz)],0xffaa44,.45));
+  // Drop to y-axis
+  arcGroup.add(mkLine([new THREE.Vector3(p.px,p.py,p.pz),new THREE.Vector3(0,p.py,0)],0xff6633,.35));
+  // Point to its helix projection at same height
+  const hx=T*Math.cos(T), hz=T*Math.sin(T);
+  arcGroup.add(mkLine([new THREE.Vector3(p.px,p.py,p.pz),new THREE.Vector3(hx,p.py,hz)],0xff9933,.55));
+
+  const radDev=Math.sqrt((p.a-hx)**2+(p.b-hz)**2);
+
+  let html=`<div class="info-head" style="color:#ff7733">◈ ARC LENGTH  [L]</div>
+<div>z = ${T.toFixed(4)}</div>
+<div>L(z) = ${L.toFixed(5)}</div>
+<div>Euclid = ${eucl.toFixed(5)}</div>
+<div>L/z = ${(L/T).toFixed(5)}</div>
+<div style="margin-top:3px;color:#cc7733">θ_helix = ${(T%(2*Math.PI)).toFixed(4)} rad</div>
+<div>radial dev = ${radDev.toFixed(4)}</div>`;
+
+  if(p.isPerfect){
+    const n=p.r;
+    const pyths=[...new Set(allPoints.filter(q=>q.isPerfect).map(q=>q.r))].sort((a,b)=>a-b);
+    const idx=pyths.indexOf(n);
+    if(idx>0){
+      const pv=pyths[idx-1],gap=L-helixArcLen(pv);
+      html+=`<div style="color:#ff4466;margin-top:3px">↓ gap from z=${pv}: ${gap.toFixed(5)}</div>`;
+      const gP=[];
+      for(let t=pv;t<=n;t+=.04) gP.push(new THREE.Vector3(t*Math.cos(t),t,t*Math.sin(t)));
+      gP.push(new THREE.Vector3(n*Math.cos(n),n,n*Math.sin(n)));
+      arcGroup.add(mkLine(gP,0xff2255,.8));
+    }
+    if(idx<pyths.length-1&&pyths[idx+1]<=currentMaxN){
+      const nx=pyths[idx+1];
+      html+=`<div style="color:#ffaa44">↑ gap to z=${nx}: ${(helixArcLen(nx)-L).toFixed(5)}</div>`;
+    }
+  }
+  el.innerHTML=html;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [P] PRIMITIVE CHAINS  — answers the "pacman pellets" observation
+//
+// YES — the alignment is deeply significant!
+// Along any ray from the origin, Pythagorean points are EXACTLY the integer
+// multiples of the PRIMITIVE triple for that direction.
+//
+//   "Power pellet" = primitive triple:  gcd(a,b)=1
+//   "Regular pellets" = 2×, 3×, 4× ... that primitive
+//
+// The 3D spacing between consecutive multiples in a chain is CONSTANT:
+//   Δ = √(a₀²+c₀²+b₀²) = √(c₀²+c₀²) = c₀√2
+// where c₀=√(a₀²+b₀²) is the primitive hypotenuse.
+//
+// Each ray gets a distinct color; larger sphere = primitive.
+// The "distance across the cone" between these visual alignments (cross-cone
+// chord) is 2·n·sin(φ), where φ is the angle between two adjacent ray
+// directions at height n.
+// ══════════════════════════════════════════════════════════════════════════
+const CCHAIN=[0xff3344,0xff8822,0xffdd00,0x88ff00,0x00ffaa,0x00ccff,0x8844ff,0xff44aa,0xff6633,0x44ffdd,0xddff44,0xff44ee];
+
+function buildChains(){
+  clearGroup(chainGroup);
+  if(!showChains) return;
+
+  const chains=new Map();
+  for(const p of allPoints){
+    if(!p.isPerfect) continue;
+    const g=gcd(Math.abs(p.a)||1,Math.abs(p.b)||1);
+    const key=`${p.a/g},${p.b/g}`;
+    if(!chains.has(key)) chains.set(key,[]);
+    chains.get(key).push({...p,mult:g});
+  }
+
+  let ci=0;
+  chains.forEach((pts)=>{
+    if(pts.length<1) return;
+    pts.sort((a,b)=>a.mult-b.mult);
+    const col=CCHAIN[ci%CCHAIN.length]; ci++;
+    const lPts=[new THREE.Vector3(0,0,0)];
+    pts.forEach(p=>lPts.push(new THREE.Vector3(p.px,p.py,p.pz)));
+    chainGroup.add(mkLine(lPts,col,.42));
+    pts.forEach((p)=>{
+      const prim=(p.mult===1);
+      const s=new THREE.Mesh(
+        new THREE.SphereGeometry(prim?.52:.26,prim?8:5,prim?8:5),
+        new THREE.MeshBasicMaterial({color:col,opacity:prim?.95:.48,transparent:true,blending:THREE.AdditiveBlending})
+      );
+      s.position.set(p.px,p.py,p.pz);
+      chainGroup.add(s);
+    });
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [C] INTERIOR CONE POINTS  (timelike lattice)
+//
+// The cone surface z=√(x²+y²) is the mathematical LIGHT CONE.
+// In Minkowski spacetime (with z as "time"):
+//   ON surface:  z²=x²+y²  → null/lightlike  (photon worldlines)
+//   INSIDE cone: z²>x²+y²  → timelike  (sub-light causal paths)  ← these
+//   OUTSIDE cone:z²<x²+y²  → spacelike (faster-than-light, acausal)
+//
+// These integer lattice points (a, n, b) where n² > a²+b² represent
+// integers n that "exceed" √(a²+b²) — they could never BE the hypotenuse
+// of a right triangle with those specific legs. In Gaussian integer terms,
+// they mark where n factorises differently than needed for a Pythagorean sum.
+// ══════════════════════════════════════════════════════════════════════════
+function buildInterior(MAX_N){
+  clearGroup(intGroup);
+  const el=document.getElementById('interiorInfo');
+  if(!showInt){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const cap=Math.min(MAX_N,45);
+  const iPos=[];
+  for(let n=1;n<=cap;n++){
+    const n2=n*n;
+    for(let a=-(n-1);a<n;a++)
+      for(let b=-(n-1);b<n;b++){
+        const r2=a*a+b*b;
+        if(r2>0&&r2<n2) iPos.push(a,n,b);
+      }
+  }
+  const iG=new THREE.BufferGeometry();
+  iG.setAttribute('position',new THREE.Float32BufferAttribute(iPos,3));
+  intGroup.add(new THREE.Points(iG,new THREE.PointsMaterial({color:0x33ff66,size:.13,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.2,transparent:true})));
+
+  el.innerHTML=`<div class="info-head" style="color:#33dd66">◈ INTERIOR CONE  [C]</div>
+<div>${(iPos.length/3).toLocaleString()} pts shown</div>
+<div style="margin-top:4px;color:#2fcc55">n² &gt; a²+b²  — timelike</div>
+<div style="color:#1e8840">Minkowski causal interior</div>
+<div style="margin-top:5px;color:#336655">ON surface → null (photon)</div>
+<div style="color:#224433">OUTSIDE   → spacelike (v&gt;c)</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [A] ARCHIMEDEAN SPIRAL
+// The Archimedean spiral is r = a·θ: equal radial spacing per revolution.
+// Our conical helix (r=t=θ) IS the Archimedean spiral lifted onto the cone;
+// here we display the BASE-PLANE SHADOW (y=0) separately, with arms spaced
+// 1 unit apart so they align with the Pythagorean integer rings.
+//
+// For each Pythagorean foot (a, 0, b), we compute its polar angle φ = atan2(b,a)
+// and find the nearest Archimedean arm that passes through angle φ at radius n.
+// A connecting "offset" line shows how far each foot sits from the nearest arm.
+//
+// The arms of this flat spiral are the shadows of the helix "revolutions" —
+// equally spaced rings in top view, but the helix is NOT a vertical cylinder:
+// each arm step climbs by 2π ≈ 6.28 height units, explaining the wide spacing
+// between Pythagorean rings when viewed from above.
+// ══════════════════════════════════════════════════════════════════════════
+function buildArch(MAX_N){
+  clearGroup(archGroup);
+  const el=document.getElementById('archSpiralInfo');
+  if(!showArch){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const TWO_PI = Math.PI*2;
+  // Flat Archimedean spiral at y=0 with arm spacing = 1 unit
+  // r = θ/(2π), so at θ=2π k, r=k (arm k)
+  const flatPts=[];
+  for(let theta=0; theta<=TWO_PI*MAX_N+0.05; theta+=0.04){
+    const r=theta/TWO_PI;
+    flatPts.push(new THREE.Vector3(r*Math.cos(theta), 0, r*Math.sin(theta)));
+  }
+  archGroup.add(mkLine(flatPts, 0xffcc33, 0.55));
+
+  // Faint second copy shifted π (shows the reflected arm family)
+  const flatPts2=[];
+  for(let theta=Math.PI; theta<=TWO_PI*MAX_N+Math.PI+0.05; theta+=0.04){
+    const r=theta/TWO_PI;
+    flatPts2.push(new THREE.Vector3(r*Math.cos(theta), 0, r*Math.sin(theta)));
+  }
+  archGroup.add(mkLine(flatPts2, 0xff9900, 0.22));
+
+  // Radial spokes at each integer arm crossing (θ = 2π·k), showing uniform growth
+  for(let k=1; k<=MAX_N; k+=Math.max(1,Math.floor(MAX_N/20))){
+    archGroup.add(mkLine([
+      new THREE.Vector3(0,0,0),
+      new THREE.Vector3(k, 0, 0)   // along +x axis: θ=0
+    ], 0xff9933, 0.15));
+  }
+
+  // For each Pythagorean point: drop foot to y=0, then line to nearest spiral arm
+  const perfPoints=allPoints.filter(p=>p.isPerfect);
+  let totalOffset=0, count=0;
+  perfPoints.forEach(p=>{
+    const phi = Math.atan2(p.b, p.a);              // angle of foot in base plane
+    const phi_pos = phi < 0 ? phi+TWO_PI : phi;    // [0, 2π)
+    const r_exact = Math.sqrt(p.a*p.a+p.b*p.b);   // exact radius of foot
+    // Spiral arm at this angle has r = (phi_pos + 2π·k)/(2π) for integer k
+    // Find k such that r_arm ≈ r_exact:
+    const k_near = Math.round(r_exact - phi_pos/TWO_PI);
+    const theta_arm = phi_pos + TWO_PI*k_near;
+    const r_arm = theta_arm/TWO_PI;
+    const armX = r_arm*Math.cos(phi_pos), armZ = r_arm*Math.sin(phi_pos);
+
+    // Foot of the 3D point at y=0
+    const foot = new THREE.Vector3(p.a, 0, p.b);
+    const armPt = new THREE.Vector3(armX, 0, armZ);
+    const offset = foot.distanceTo(armPt);
+    totalOffset+=offset; count++;
+
+    // Drop line: 3D point straight down to its base foot
+    archGroup.add(mkLine([new THREE.Vector3(p.px,p.py,p.pz), foot], 0xffcc33, 0.12));
+    // Offset line: foot → nearest arm point (shows deviation from Archimedean arm)
+    if(offset>0.05) archGroup.add(mkLine([foot, armPt], 0xff6600, 0.35));
+    // Arm dot
+    const s=new THREE.Mesh(new THREE.SphereGeometry(0.12,5,5),
+      new THREE.MeshBasicMaterial({color:0xffcc33,opacity:.5,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.copy(armPt);
+    archGroup.add(s);
+  });
+
+  const avgOff = count>0 ? (totalOffset/count).toFixed(4) : '—';
+  const armSpacing = (TWO_PI).toFixed(4);
+  el.innerHTML=`<div class="info-head" style="color:#ffcc33">◈ ARCHIMEDEAN  [A]</div>
+<div>r = θ/(2π)  (arms spaced 1)</div>
+<div>Flat shadow at y = 0</div>
+<div style="margin-top:4px;color:#cc9922">arm spacing = 2π ≈ ${armSpacing}</div>
+<div>avg foot offset = ${avgOff}</div>
+<div style="margin-top:4px;color:#886622">Helix = Archimedes lifted</div>
+<div style="color:#664411">onto cone surface (r=θ=y)</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [T] SPIRAL OF THEODORUS  (square root spiral / Pythagorean spiral)
+//
+// Built from an infinite sequence of right triangles, each with a unit leg:
+//   Triangle k: legs (√k, 1) → hypotenuse √(k+1)
+//   Angle step: Δθ_k = arctan(1/√k)
+//   Total angle: θ_k = Σ_{j=1}^{k-1} arctan(1/√j)
+//
+// In 3D on our cone: point k → (√k·cosθ_k, √k, √k·sinθ_k)
+// This puts point k at HEIGHT √k on the cone — so:
+//   k = n²  →  height = n (integer) → lands on a PYTHAGOREAN RING
+//
+// The spiral "visits" each integer-height ring exactly once, at step k=n²,
+// with all intermediate steps threading through irrational-height layers.
+//
+// Tweddle's theorem: as k→∞, the Theodorus spiral is asymptotically
+// Archimedean — its arm spacing converges to (2π)/π = 2 radians per turn,
+// meaning it wraps faster than the helix but with the same widening.
+//
+// The angular gap between consecutive ring visits (n² → (n+1)²) is:
+//   Δθ = Σ_{k=n²}^{(n+1)²-1} arctan(1/√k) ≈ 2 for large n
+// So adjacent spine crossings are always ~2 radians apart.
+// ══════════════════════════════════════════════════════════════════════════
+function buildTheo(MAX_N){
+  clearGroup(theoGroup);
+  const el=document.getElementById('theoInfo');
+  if(!showTheo){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const capR=Math.min(MAX_N,60);   // max radius (height) to render
+  const maxK=capR*capR;
+
+  // ── Compute Theodorus point sequence ──────────────────────────────────
+  const tPts=[];
+  let theta=0;
+  for(let k=1;k<=maxK;k++){
+    const r=Math.sqrt(k);
+    tPts.push({ k, r, theta,
+      x:r*Math.cos(theta), y:r, z:r*Math.sin(theta),
+      isPS:isPerfectSquare(k) });
+    theta+=Math.atan(1/r);   // Δθ = arctan(1/√k)
+  }
+  const finalAngle=tPts[tPts.length-1].theta;
+
+  // ── Spiral curve ───────────────────────────────────────────────────────
+  // Full curve in pink/magenta
+  const spiralV=tPts.map(p=>new THREE.Vector3(p.x,p.y,p.z));
+  theoGroup.add(mkLine(spiralV,0xff44bb,0.65));
+  // Faint glow layer
+  theoGroup.add(mkLine(spiralV,0xff44ee,0.15));
+
+  // ── Right-triangle "fan" lines ─────────────────────────────────────────
+  // Draw the unit leg (p_k → p_{k+1}) for a selection of steps, colored
+  // brighter near perfect-square landings
+  const skip=Math.max(1,Math.floor(maxK/400));
+  for(let i=0;i<tPts.length-1;i+=skip){
+    const p0=tPts[i], p1=tPts[i+1];
+    // Radial leg: origin projection at height → point (shows right angle)
+    const radOp=p0.isPS?0.38:0.1;
+    theoGroup.add(mkLine([
+      new THREE.Vector3(0,p0.y,0),
+      new THREE.Vector3(p0.x,p0.y,p0.z)
+    ],0xff44bb,radOp));
+  }
+
+  // ── Perfect-square landing spheres (they sit ON the Pythagorean rings) ─
+  const psLandings=tPts.filter(p=>p.isPS);
+  psLandings.forEach(p=>{
+    const n=Math.round(p.r);
+    // Large magenta sphere on the cone surface
+    const sph=new THREE.Mesh(new THREE.SphereGeometry(0.42,8,8),
+      new THREE.MeshBasicMaterial({color:0xff55cc,opacity:.88,transparent:true,blending:THREE.AdditiveBlending}));
+    sph.position.set(p.x,p.y,p.z);
+    theoGroup.add(sph);
+    // Outer glow
+    const glow=new THREE.Mesh(new THREE.SphereGeometry(0.8,6,6),
+      new THREE.MeshBasicMaterial({color:0xff44aa,opacity:.2,transparent:true,blending:THREE.AdditiveBlending}));
+    glow.position.set(p.x,p.y,p.z);
+    theoGroup.add(glow);
+    // Spoke from landing point to spine axis (shows it touches the ring)
+    theoGroup.add(mkLine([
+      new THREE.Vector3(p.x,p.y,p.z),
+      new THREE.Vector3(0,p.y,0)
+    ],0xff55cc,0.45));
+    // Partial ring highlight (arc) at this height level
+    const arcPts=[];
+    const dA=p.theta%(Math.PI*2);
+    for(let a=dA-0.6;a<=dA+0.6;a+=0.03)
+      arcPts.push(new THREE.Vector3(n*Math.cos(a),n,n*Math.sin(a)));
+    if(arcPts.length>1) theoGroup.add(mkLine(arcPts,0xff88dd,0.5));
+  });
+
+  // ── Right-triangle construction for first N steps (visible detail) ─────
+  const detailMax=Math.min(tPts.length-1, Math.floor(capR*3));
+  for(let i=0;i<detailMax;i++){
+    const p0=tPts[i], p1=tPts[i+1];
+    // The unit perpendicular leg: p0 → p1
+    theoGroup.add(mkLine([
+      new THREE.Vector3(p0.x,p0.y,p0.z),
+      new THREE.Vector3(p1.x,p1.y,p1.z)
+    ],0xff22aa, i<50?0.35:0.1));
+  }
+
+  // ── Asymptotic Archimedean overlay (faint) ─────────────────────────────
+  // For large k, Theodorus → Archimedean with spacing ≈ π·√2
+  // Show the "target" Archimedean spiral they converge toward
+  if(capR>8){
+    const convPts=[];
+    const a0=tPts[4].theta - tPts[4].r; // phase alignment offset
+    for(let t=0.5;t<=capR*0.97;t+=0.05){
+      const th=t+a0;
+      convPts.push(new THREE.Vector3(t*Math.cos(th),t,t*Math.sin(th)));
+    }
+    theoGroup.add(mkLine(convPts,0xffaadd,0.12));
+  }
+
+  // ── Angular gap between consecutive ring visits ─────────────────────────
+  let gapInfo='';
+  if(psLandings.length>=2){
+    const diffs=[];
+    for(let i=1;i<Math.min(psLandings.length,6);i++)
+      diffs.push((psLandings[i].theta-psLandings[i-1].theta).toFixed(4));
+    gapInfo=`<div style="color:#cc44aa;margin-top:3px">Δθ ring visits:</div>`
+      +diffs.map((d,i)=>`<div style="color:#aa3399">n=${i+1}→${i+2}: ${d}</div>`).join('');
+  }
+
+  el.innerHTML=`<div class="info-head" style="color:#ff55cc">◈ THEODORUS  [T]</div>
+<div>k=1…${maxK}  (r up to ${capR})</div>
+<div>Δθ_k = arctan(1/√k)</div>
+<div>k=n² → height=n (ring!)</div>
+<div style="margin-top:4px;color:#dd44bb">${psLandings.length} ring landings</div>
+<div>total θ = ${finalAngle.toFixed(4)} rad</div>
+<div style="color:#aa3388">≈ ${(finalAngle/(2*Math.PI)).toFixed(2)} full turns</div>
+${gapInfo}
+<div style="margin-top:4px;color:#664455">Asympt. → Archimedean</div>
+<div style="color:#442233">gap → 2 rad as n→∞</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [F] FACTORIZATION FINGERPRINT
+// Ring population P(n) = # gold lattice points at height n = r₂(n²), which by
+// Jacobi's two-square theorem equals 4(d₁(n²) − d₃(n²)) — a divisor function.
+// So the ring's brightness IS a factorization signal:
+//   • P = 4  → only the 4 axis points: n = 1, or n built from primes ≡3 (mod4)
+//              with no ≡1 factor → "prime-like", dim indigo.
+//   • larger → n carries primes ≡1 (mod4); each such prime multiplies the
+//              representation count → the ring blooms hot magenta.
+// A prime p ≡ 1 (mod4) gives exactly one primitive representation (P=12);
+// a prime q ≡ 3 (mod4) gives none (P=4). The signal is real — but reading it
+// still costs the full O(√N) enumeration of the ring, the very work it hints at.
+// ══════════════════════════════════════════════════════════════════════════
+function buildFingerprint(MAX_N){
+  clearGroup(fpGroup);
+  const el=document.getElementById('fingerprintInfo');
+  if(!showFP){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const denom=Math.log(Math.max(ringPopMax,2));
+  const heights=Object.keys(ringPop).map(Number).sort((a,b)=>a-b);
+  let busiest=1, busiestN=0;
+  heights.forEach(n=>{
+    const P=ringPop[n];
+    if(P>busiest){ busiest=P; busiestN=n; }
+    const t=Math.log(P)/denom;           // 0 (sparse) → 1 (dense)
+    const col=ramp(t);
+    const pts=[];
+    for(let a=0;a<=Math.PI*2+0.05;a+=0.03) pts.push(new THREE.Vector3(n*Math.cos(a),n,n*Math.sin(a)));
+    fpGroup.add(mkLine(pts,col,0.16+0.55*t));
+    // Population node on the +x seam, size ∝ density
+    const s=new THREE.Mesh(new THREE.SphereGeometry(0.1+0.4*t,6,6),
+      new THREE.MeshBasicMaterial({color:col,opacity:0.45+0.45*t,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.set(n,n,0); fpGroup.add(s);
+  });
+
+  el.innerHTML=`<div class="info-head" style="color:#ff7ad8">◈ FINGERPRINT  [F]</div>
+<div>ring P(n) = r₂(n²) = 4(d₁−d₃)</div>
+<div style="color:#8866aa">indigo = sparse (prime-like)</div>
+<div style="color:#ffcc55">gold → <span style="color:#ff6aec">magenta</span> = ≡1 mod4 rich</div>
+<div style="margin-top:4px">p≡1: P=12 · q≡3: P=4</div>
+<div>busiest ≤${MAX_N}: n=${busiestN} (P=${busiest})</div>
+<div class="info-cost">signal is free to see, O(√N) to read</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [G] GAUSSIAN PRIMES — the multiplicative atoms of ℤ[i]
+// Every gold ring's multiplicity is assembled by multiplying these atoms, so
+// "factoring" literally means finding them. Two families:
+//   • off-axis (emerald): norm a²+b² is a rational prime (2 or p≡1 mod4).
+//       These sit at height √(prime) — always cyan/irrational layers.
+//   • on-axis (orange): (±q,0),(0,±q) with q≡3 (mod4) prime — "inert" primes
+//       that stay prime in ℤ[i]; they are gold axis points at height q.
+// Primes p≡1 mod4 are NOT here as integers: they split, p = (a+bi)(a−bi), and
+// their two emerald factors are what you see — the picture of why p is a sum
+// of two squares and q≡3 is not.
+// ══════════════════════════════════════════════════════════════════════════
+function buildGauss(MAX_N){
+  clearGroup(gaussGroup);
+  const el=document.getElementById('gaussInfo');
+  if(!showGauss){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const offPos=[], axisPos=[]; let cOff=0, cAxis=0;
+  for(const p of allPoints){
+    if(isGaussPrime(p.a,p.b)){
+      if(p.a===0||p.b===0){ axisPos.push(p.px,p.py,p.pz); cAxis++; }
+      else { offPos.push(p.px,p.py,p.pz); cOff++; }
+    }
+  }
+  const g1=new THREE.BufferGeometry(); g1.setAttribute('position',new THREE.Float32BufferAttribute(offPos,3));
+  gaussGroup.add(new THREE.Points(g1,new THREE.PointsMaterial({color:0x33ffbb,size:.5,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.9,transparent:true})));
+  gaussGroup.add(new THREE.Points(g1,new THREE.PointsMaterial({color:0x22ddaa,size:1.7,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.16,transparent:true})));
+  const g2=new THREE.BufferGeometry(); g2.setAttribute('position',new THREE.Float32BufferAttribute(axisPos,3));
+  gaussGroup.add(new THREE.Points(g2,new THREE.PointsMaterial({color:0xff8a33,size:.7,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.95,transparent:true})));
+  gaussGroup.add(new THREE.Points(g2,new THREE.PointsMaterial({color:0xff8a33,size:2.2,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.14,transparent:true})));
+
+  el.innerHTML=`<div class="info-head" style="color:#44ffcc">◈ GAUSSIAN PRIMES  [G]</div>
+<div>atoms of ℤ[i] — factoring = finding these</div>
+<div style="color:#33ffbb">● off-axis: norm prime (2, p≡1) · ${cOff.toLocaleString()}</div>
+<div style="color:#ff8a33">● on-axis: q≡3 mod4 inert · ${cAxis.toLocaleString()}</div>
+<div style="margin-top:4px;color:#668899">p≡1 splits: p=(a+bi)(a−bi)</div>
+<div style="color:#557788">q≡3 stays prime (no two-square rep)</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// [E] EULER FACTORIZATION — two squares → a factor (the real classical link)
+// If N has two essentially different representations N = a²+b² = c²+d², then
+// gcd in ℤ[i] of (a+bi) and (c+di) is a proper divisor, and its norm splits N.
+// Here N = n² for the hovered gold ring; a second representation exists iff n
+// has a prime ≡1 (mod4) factor. Finding it meant scanning the whole ring —
+// P(n) ≈ O(√N) points — which is exactly why this does not threaten RSA.
+// ══════════════════════════════════════════════════════════════════════════
+function buildEuler(p){
+  clearGroup(eulerGroup);
+  const el=document.getElementById('eulerInfo');
+  if(!showEuler||!p||!p.isPerfect){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const n=p.r, N=n*n;
+  // Distinct unordered non-negative representations of N = a²+b²
+  const seen=new Set(), reps=[];
+  for(const q of allPoints){
+    if(q.isPerfect && q.r===n){
+      let a=Math.abs(q.a), b=Math.abs(q.b); if(a>b){ const t=a;a=b;b=t; }
+      const key=`${a},${b}`;
+      if(!seen.has(key)){ seen.add(key); reps.push([a,b]); }
+    }
+  }
+  let a0=Math.abs(p.a), b0=Math.abs(p.b); if(a0>b0){ const t=a0;a0=b0;b0=t; }
+  const rep1=[a0,b0];
+  let rep2=null;
+  for(const r of reps){ if(!(r[0]===rep1[0]&&r[1]===rep1[1])){ rep2=r; break; } }
+
+  // Geometry: triangle for rep1 (teal) and rep2 (gold)
+  const O=new THREE.Vector3(0,0,0);
+  const drawTri=(a,b,col)=>{
+    eulerGroup.add(mkLine([O,new THREE.Vector3(a,0,b),new THREE.Vector3(a,n,b),O],col,0.8));
+    eulerGroup.add(mkLine([new THREE.Vector3(a,0,b),new THREE.Vector3(a,n,b)],col,0.9));
+  };
+  drawTri(rep1[0],rep1[1],0x33ddff);
+
+  if(rep2){
+    drawTri(rep2[0],rep2[1],0xffcc33);
+    const g=gGCD([rep1[0],rep1[1]],[rep2[0],rep2[1]]);
+    let f1=gNorm(g), f2=N/f1;
+    // Order factors small→large, keep proper
+    if(f1>f2){ const t=f1;f1=f2;f2=t; }
+    // Plot the shared Gaussian factor at its own height √f1 (emerald)
+    const gr=Math.abs(g[0]), gi=Math.abs(g[1]), h=Math.sqrt(f1);
+    eulerGroup.add(mkLine([O,new THREE.Vector3(gr,h,gi)],0x44ffaa,0.7));
+    const s=new THREE.Mesh(new THREE.SphereGeometry(0.5,10,10),
+      new THREE.MeshBasicMaterial({color:0x44ffaa,opacity:0.85,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.set(gr,h,gi); eulerGroup.add(s);
+
+    const proper = (f1>1 && f1<N);
+    el.innerHTML=`<div class="info-head" style="color:#9ac8ff">◈ EULER FACTOR  [E]</div>
+<div>N = ${n}² = ${N}</div>
+<div style="color:#33ddff">A: ${rep1[0]}² + ${rep1[1]}² = ${N}</div>
+<div style="color:#ffcc33">B: ${rep2[0]}² + ${rep2[1]}² = ${N}</div>
+<div style="color:#44ffaa;margin-top:3px">gcd_ℤ[i] = ${g[0]}${g[1]<0?'−':'+'}${Math.abs(g[1])}i  (norm ${f1})</div>
+<div style="color:#bfe0ff;margin-top:2px">⇒ ${N} = ${f1} × ${f2}${proper?'':'  (trivial)'}</div>
+<div class="info-cost">rep B found by scanning ring: ${ringPop[n]||'?'} pts ≈ O(√N)</div>`;
+  } else {
+    el.innerHTML=`<div class="info-head" style="color:#9ac8ff">◈ EULER FACTOR  [E]</div>
+<div>N = ${n}² = ${N}</div>
+<div>n = ${n} = ${factorStr(n)}</div>
+<div style="color:#33ddff">single representation (axis only)</div>
+<div style="color:#77889a;margin-top:3px">no prime ≡1 (mod4) factor of n</div>
+<div style="color:#556677">⇒ Euler idle — nothing to split here</div>`;
+  }
+}
+
+// ── Hotkey panel ──────────────────────────────────────────────────────────
+function updateHKPanel(){
+  const p=document.getElementById('hotkeyPanel'); if(!p) return;
+  const row=(k,label,on)=>`<div class="hk-row ${on?'on':''}"><span class="hk-key">${k}</span>${label}</div>`;
+  p.innerHTML=
+    row('i','Imaginary cone ℂ',showImag)+
+    row('m','Triangle map (hover)',showTri)+
+    row('l','Arc length (hover)',showArc)+
+    row('p','Primitive chains',showChains)+
+    row('c','Interior (timelike)',showInt)+
+    row('a','Archimedean spiral',showArch)+
+    row('t','Spiral of Theodorus',showTheo)+
+    `<div style="height:6px"></div>`+
+    row('f','Factor fingerprint',showFP)+
+    row('g','Gaussian primes',showGauss)+
+    row('e','Euler factor (hover)',showEuler);
+}
+
+buildScene(maxNFromOrbit(orbitR));
+updateHKPanel();
+
+// ── Hover highlight ───────────────────────────────────────────────────────
+const hlR=new THREE.Mesh(new THREE.TorusGeometry(.9,.12,8,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+const hlG=new THREE.Mesh(new THREE.TorusGeometry(1.3,.06,8,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+scene.add(hlR,hlG);
+
+// ── Tooltip ───────────────────────────────────────────────────────────────
+const tooltip  =document.getElementById('tooltip');
+const ttType   =document.getElementById('tt-type');
+const ttCoords =document.getElementById('tt-coords');
+const ttZ      =document.getElementById('tt-z');
+const ttEq     =document.getElementById('tt-eq');
+const ttPrim   =document.getElementById('tt-prim');
+const ttFac    =document.getElementById('tt-fac');
+const THRESH=22;
+
+function proj(px,py,pz){ _v.set(px,py,pz).project(camera); return{sx:(_v.x*.5+.5)*innerWidth,sy:(-_v.y*.5+.5)*innerHeight,sz:_v.z}; }
+
+window.addEventListener('mousemove',e=>{mouseX=e.clientX;mouseY=e.clientY;});
+window.addEventListener('mouseleave',()=>{mouseX=-9999;mouseY=-9999;});
+
+function findNearest(){
+  let b2=THRESH*THRESH,best=null,bZ=Infinity;
+  for(const p of allPoints){
+    const s=proj(p.px,p.py,p.pz);
+    if(s.sz>1) continue;
+    const d2=(s.sx-mouseX)**2+(s.sy-mouseY)**2;
+    if(d2<b2||(d2<b2*1.6&&s.sz<bZ)){b2=d2;bZ=s.sz;best=p;}
+  }
+  return best;
+}
+
+function showTip(p,sx,sy){
+  tooltip.className=p.isPerfect?'perfect':'imperfect';
+  ttType.textContent=p.isPerfect?'▲ Pythagorean Point':'◇ Imperfect Sum';
+  ttCoords.textContent=`x = ${p.a},  y = ${p.b}`;
+  ttZ.textContent=p.isPerfect?`z = ${p.r}  (integer ✓)`:`z = ${p.r.toFixed(6)}`;
+  if(p.isPerfect){
+    ttEq.textContent=`${p.a}² + ${p.b}² = ${p.a*p.a+p.b*p.b} = ${p.r}²`;
+    const g=gcd(Math.abs(p.a),Math.abs(p.b));
+    ttPrim.textContent=g>1?`prim (${p.a/g},${p.b/g},${p.r/g}) ×${g}`:'primitive triple';
+    const n=p.r, P=ringPop[n]||0, p1=primes1mod4(n);
+    ttFac.textContent=`n=${n}=${factorStr(n)} · ring ${P}pts`
+      + (p1.length?` · ≡1:${p1.join(',')}`:'');
+  } else {
+    ttEq.textContent=`${p.a}² + ${p.b}² = ${p.a*p.a+p.b*p.b}`;
+    ttPrim.textContent='';
+    ttFac.textContent=isGaussPrime(p.a,p.b)?`Gaussian prime · norm ${p.a*p.a+p.b*p.b}`:'';
+  }
+  tooltip.style.display='block';
+  const right=sx+220>innerWidth;
+  tooltip.style.transform=right?'translate(calc(-100% - 14px),-50%)':'translate(14px,-50%)';
+  tooltip.style.left=sx+'px'; tooltip.style.top=sy+'px';
+}
+
+function hideTip(){
+  tooltip.style.display='none';
+  hlR.material.opacity=0; hlG.material.opacity=0;
+}
+
+function updateHl(p){
+  const col=p.isPerfect?0xffd700:0x22ddff;
+  hlR.material.color.setHex(col); hlG.material.color.setHex(col);
+  hlR.position.set(p.px,p.py,p.pz); hlG.position.set(p.px,p.py,p.pz);
+  hlR.lookAt(camera.position); hlG.lookAt(camera.position);
+  hlR.material.opacity=p.isPerfect?.9:.6;
+  hlG.material.opacity=p.isPerfect?.3:.2;
+}
+
+// ── Keyboard ──────────────────────────────────────────────────────────────
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='i'){ showImag=!showImag;   buildImag(currentMaxN);        updateHKPanel(); }
+  if(k==='m'){ showTri=!showTri;     buildTriMap(hoveredPoint);     updateHKPanel(); }
+  if(k==='l'){ showArc=!showArc;     buildArcViz(hoveredPoint);     updateHKPanel(); }
+  if(k==='p'){ showChains=!showChains; buildChains();               updateHKPanel(); }
+  if(k==='c'){ showInt=!showInt;     buildInterior(currentMaxN);    updateHKPanel(); }
+  if(k==='a'){ showArch=!showArch;   buildArch(currentMaxN);        updateHKPanel(); }
+  if(k==='t'){ showTheo=!showTheo;   buildTheo(currentMaxN);        updateHKPanel(); }
+  if(k==='f'){ showFP=!showFP;       buildFingerprint(currentMaxN); updateHKPanel(); }
+  if(k==='g'){ showGauss=!showGauss; buildGauss(currentMaxN);       updateHKPanel(); }
+  if(k==='e'){ showEuler=!showEuler; buildEuler(hoveredPoint);      updateHKPanel(); }
+});
+
+// ── Orbit controls ────────────────────────────────────────────────────────
+let isDragging=false,lastX=0,lastY=0,lastTD=0;
+renderer.domElement.addEventListener('mousedown',e=>{ isDragging=true; autoRotate=false; lastX=e.clientX; lastY=e.clientY; });
+window.addEventListener('mouseup',()=>{ isDragging=false; });
+window.addEventListener('mousemove',e=>{
+  if(!isDragging) return;
+  orbitTheta-=(e.clientX-lastX)*.006;
+  orbitPhi=Math.max(.12,Math.min(Math.PI*.48,orbitPhi+(e.clientY-lastY)*.004));
+  lastX=e.clientX; lastY=e.clientY;
+});
+renderer.domElement.addEventListener('wheel',e=>{
+  const spd=orbitR*.001+.06;
+  orbitR=Math.max(12,Math.min(1200,orbitR+e.deltaY*spd));
+  const desired=maxNFromOrbit(orbitR);
+  if(desired!==currentMaxN&&!rebuildScheduled){
+    rebuildScheduled=true;
+    setTimeout(()=>{ buildScene(maxNFromOrbit(orbitR)); rebuildScheduled=false; },80);
+  }
+},{passive:true});
+renderer.domElement.addEventListener('touchstart',e=>{
+  isDragging=true; autoRotate=false; lastX=e.touches[0].clientX; lastY=e.touches[0].clientY;
+  if(e.touches.length===2) lastTD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+});
+window.addEventListener('touchend',()=>{ isDragging=false; });
+window.addEventListener('touchmove',e=>{
+  if(e.touches.length===2){
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    orbitR=Math.max(12,Math.min(1200,orbitR-(d-lastTD)*.15)); lastTD=d; return;
+  }
+  if(!isDragging) return;
+  orbitTheta-=(e.touches[0].clientX-lastX)*.006;
+  orbitPhi=Math.max(.12,Math.min(Math.PI*.48,orbitPhi+(e.touches[0].clientY-lastY)*.004));
+  lastX=e.touches[0].clientX; lastY=e.touches[0].clientY;
+});
+renderer.domElement.addEventListener('dblclick',()=>{ autoRotate=true; });
+
+// ── Animate ───────────────────────────────────────────────────────────────
+let frame=0;
+function animate(){
+  requestAnimationFrame(animate);
+  frame++;
+  if(autoRotate) orbitTheta+=.0035;
+  const sp=Math.sin(orbitPhi);
+  camera.position.set(CENTER.x+orbitR*sp*Math.cos(orbitTheta),CENTER.y+orbitR*Math.cos(orbitPhi),CENTER.z+orbitR*sp*Math.sin(orbitTheta));
+  camera.lookAt(CENTER);
+
+  if(frame%2===0){
+    camera.updateMatrixWorld();
+    const near=findNearest();
+    if(near){
+      const s=proj(near.px,near.py,near.pz);
+      showTip(near,s.sx,s.sy);
+      updateHl(near);
+      if(near!==hoveredPoint){
+        hoveredPoint=near;
+        if(showTri)   buildTriMap(near);
+        if(showArc)   buildArcViz(near);
+        if(showEuler) buildEuler(near);
+      }
+    } else {
+      if(hoveredPoint){
+        hoveredPoint=null; hideTip();
+        if(showTri) clearGroup(triGroup);
+        if(showArc){ clearGroup(arcGroup); document.getElementById('arcInfo').style.display='none'; }
+        if(showEuler){ clearGroup(eulerGroup); document.getElementById('eulerInfo').style.display='none'; }
+      }
+    }
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+})();
+</script>
+</body>
+</html>
