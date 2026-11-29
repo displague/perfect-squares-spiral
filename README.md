@@ -113,13 +113,43 @@ The cone surface is the mathematical [**light cone**](https://en.wikipedia.org/w
 
 ---
 
+## The prime wave — press `W`: what the fingerprint can and can't see
+
+![prime wave](docs/prime-wave.png)
+
+The bands growing outward are the [sum-of-squares function](https://en.wikipedia.org/wiki/Sum_of_squares_function) `P(n) = r₂(n²) = 4·∏(2b_p + 1)` over split primes `p ≡ 1 (mod 4)` dividing `n` — the factorization fingerprint, sampled ring by ring. It is tempting to read the primes off this wave. The `W` overlay shows exactly how far that works. It classifies every integer ring:
+
+- 🟢 **visible prime** — `n` is prime **and** `≡ 1 (mod 4)`: it splits in ℤ[i], `p = (a+bi)(a−bi)`, and lights its ring (`P = 12`).
+- 🔴 **hidden / inert prime** — `n` is prime **and** `≡ 3 (mod 4)`: it stays prime in ℤ[i] and contributes nothing beyond the baseline `P = 4`. The overlay draws it in red on its otherwise-dark ring so you can see the primes the wave misses.
+- 🟠 **impostor** — `n` is composite but has the ring population of a single split prime (`10, 15, 20, 26, 30, …`).
+
+### What you can observe
+
+- A roughly **1 : 1 alternation** of green and red primes up the axis. By [Dirichlet](https://en.wikipedia.org/wiki/Dirichlet%27s_theorem_on_arithmetic_progressions), primes split evenly between `≡1` and `≡3 (mod 4)`, so the wave sees **about half of all primes**.
+- The lit rings **thin outward** at the [Landau–Ramanujan](https://en.wikipedia.org/wiki/Landau%E2%80%93Ramanujan_constant) rate `≈ K/√(ln N)`, `K ≈ 0.7642` — the density of integers expressible as a sum of two squares.
+- Press `H`: in the Eisenstein ring the split law rotates to `≡ 1 (mod 3)`, and a different half of the primes becomes visible.
+
+### What it means
+
+The wave is a genuine analytic object. Its Dirichlet series is `∑ r₂(n) n^{-s} = 4 ζ(s) L(s, χ₄) = 4 ζ_{ℚ(i)}(s)`, the [Dedekind zeta function](https://en.wikipedia.org/wiki/Dedekind_zeta_function) of ℚ(i); its radial average is the [Gauss circle problem](https://en.wikipedia.org/wiki/Gauss_circle_problem) and the fluctuation is that problem's error term. The primes **are** encoded here — in the zeros of that `ζ·L` — so the wave genuinely predicts prime *statistics*: how many, how dense, with what error.
+
+### What it does **not** mean
+
+- It is **not** a primality test. A lit ring (`P = 12`) is a prime *or* an impostor like `10 = 2·5`; green vs. orange can only be separated by already knowing the factorization.
+- It is **blind to half the primes.** Every `q ≡ 3 (mod 4)` prime is indistinguishable from `9 = 3²` or `21 = 3·7`. No amount of looking at this wave recovers them.
+- It gives **no shortcut to the primes.** `P(n)` is computed *forward* from the factorization, so reading primes off it is circular — the same `O(√N)` wall as everywhere else. It predicts the *distribution* ([Prime Number Theorem](https://en.wikipedia.org/wiki/Prime_number_theorem) / [Chebotarev](https://en.wikipedia.org/wiki/Chebotarev_density_theorem) regime), never the cheap *location* of a prime.
+
+> One caution the overlay also makes visible: part of the "wave" is **optical** — evenly spaced rings beat against the pixel grid into [moiré](https://en.wikipedia.org/wiki/Moir%C3%A9_pattern) ripples. The arithmetic is in *which* rings light up, not in the smoothness of the bands.
+
+---
+
 ## Controls
 
 | Input | Action |
 |---|---|
 | Hover | Inspect nearest point (nearest-to-camera wins on overlap) |
 | Drag | Orbit · **Scroll** zoom (lattice regenerates deeper) · **Dbl-click** resume auto-rotate |
-| `I M L P C A T F G E` | Toggle overlays (see above) |
+| `I M L P C A T F G E W` | Toggle overlays (see above) |
 | `H` | Toggle square ℤ[i] ↔ hexagonal ℤ[ω] |
 | `[` `]` `\` | Twist tension −/+ / reset |
 

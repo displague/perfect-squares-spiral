@@ -70,6 +70,7 @@
   #fingerprintInfo { bottom:52px; left:18px;  border:1px solid rgba(255,120,235,.3); color:#ff9ae0; }
   #gaussInfo       { bottom:52px; left:258px; border:1px solid rgba(50,255,190,.3);  color:#55ffcc; }
   #eulerInfo       { bottom:168px; left:18px; border:1px solid rgba(120,200,255,.35); color:#9ac8ff; max-width:270px; }
+  #waveInfo        { bottom:168px; left:298px; border:1px solid rgba(100,255,140,.3); color:#9affc0; max-width:260px; }
   .info-head { font-size:9px; letter-spacing:.12em; margin-bottom:5px; opacity:.85; }
   .info-cost { color:#d14a4a; margin-top:5px; }
 </style>
@@ -104,6 +105,7 @@
 <div id="fingerprintInfo" class="info-panel"></div>
 <div id="gaussInfo"       class="info-panel"></div>
 <div id="eulerInfo"       class="info-panel"></div>
+<div id="waveInfo"        class="info-panel"></div>
 <div id="latticeInfo"     class="info-panel"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -199,13 +201,14 @@ const theoGroup = new THREE.Group();   // Spiral of Theodorus
 const fpGroup   = new THREE.Group();   // Factorization fingerprint
 const gaussGroup= new THREE.Group();   // Gaussian primes
 const eulerGroup= new THREE.Group();   // Euler two-squares factoring
-scene.add(imagGroup, triGroup, arcGroup, chainGroup, intGroup, archGroup, theoGroup, fpGroup, gaussGroup, eulerGroup);
+const waveGroup = new THREE.Group();   // Prime wave (visible/hidden primes + density)
+scene.add(imagGroup, triGroup, arcGroup, chainGroup, intGroup, archGroup, theoGroup, fpGroup, gaussGroup, eulerGroup, waveGroup);
 
 // ── State ─────────────────────────────────────────────────────────────────
 let allPoints=[], currentMaxN=0, rebuildScheduled=false, hoveredPoint=null;
 let ringPop={}, ringPopMax=1;   // ring population n → #gold points at height n
 let showImag=false, showTri=false, showArc=false, showChains=false, showInt=false;
-let showArch=false, showTheo=false, showFP=false, showGauss=false, showEuler=false;
+let showArch=false, showTheo=false, showFP=false, showGauss=false, showEuler=false, showWave=false;
 let latticeMode='square';   // 'square' (ℤ[i], 4 arms) | 'eisenstein' (ℤ[ω], 6 arms)
 let TWIST=0;                // angular shear per unit radius (parastichy knob)
 const SQRT3=Math.sqrt(3);
@@ -326,6 +329,7 @@ function buildScene(MAX_N){
   if(showTheo)   buildTheo(MAX_N);
   if(showFP)     buildFingerprint(MAX_N);
   if(showGauss)  buildGauss(MAX_N);
+  if(showWave)   buildWave(MAX_N);
   if(showArc   && hoveredPoint) buildArcViz(hoveredPoint);
   if(showTri   && hoveredPoint) buildTriMap(hoveredPoint);
   if(showEuler && hoveredPoint) buildEuler(hoveredPoint);
@@ -1006,6 +1010,64 @@ function buildEuler(p){
   }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// [W] PRIME WAVE — what the fingerprint can and cannot see about primes
+//
+// The radial band pattern is P(n)=r₂(n²)=4·∏(2b_p+1) over split primes p|n.
+// This overlay classifies every integer ring n by what that signal reveals:
+//   GREEN  visible prime  — n prime AND split (p≡1 mod4 / p≡1 mod3): lights the ring
+//   RED    hidden prime   — n prime AND inert (q≡3 mod4 / q≡2 mod3): leaves NO trace,
+//                           so we draw it on its otherwise-dark ring (wall #1)
+//   AMBER  impostor       — ring population equals a single-split prime's, but n is
+//                           composite (10,15,35…): "looks prime, isn't" (wall #2)
+// Panel reports π-counts split visible/hidden (≈ equal, Dirichlet) and the
+// Landau–Ramanujan density K/√(ln N) of sum-of-two-squares radii.
+// ══════════════════════════════════════════════════════════════════════════
+function isSplitHeight(n){ return isPrimeInt(n) && (latticeMode==='eisenstein' ? n%3===1 : n%4===1); }
+function buildWave(MAX_N){
+  clearGroup(waveGroup);
+  const el=document.getElementById('waveInfo');
+  if(!showWave){ el.style.display='none'; return; }
+  el.style.display='block';
+
+  const singlePop=(latticeMode==='eisenstein'?6:4)*3;   // ring pop of one split prime¹
+  let vis=0, hid=0, imp=0, s2s=0;
+  const ringAt=(n,col,op)=>{
+    const pts=[];
+    for(let a=0;a<=Math.PI*2+0.05;a+=0.03) pts.push(new THREE.Vector3(n*Math.cos(a),n,n*Math.sin(a)));
+    waveGroup.add(mkLine(pts,col,op));
+  };
+  const node=(n,col,sz,op)=>{
+    const s=new THREE.Mesh(new THREE.SphereGeometry(sz,7,7),
+      new THREE.MeshBasicMaterial({color:col,opacity:op,transparent:true,blending:THREE.AdditiveBlending}));
+    s.position.set(n,n,0); waveGroup.add(s);
+  };
+
+  const heights=Object.keys(ringPop).map(Number).sort((a,b)=>a-b);
+  heights.forEach(n=>{
+    if(n<2) return;
+    if(ringPop[n]>singlePop-0.5) s2s++;              // lit at all (has a split factor)
+    if(isSplitHeight(n)){ vis++;  ringAt(n,0x33ff66,0.5);  node(n,0x33ff66,0.5,0.95); }
+    else if(isInertHeight(n)){ hid++; ringAt(n,0xff3344,0.45); node(n,0xff3344,0.5,0.95); }
+    else if(ringPop[n]===singlePop && !isPrimeInt(n)){ imp++; ringAt(n,0xffaa22,0.3); node(n,0xffaa22,0.34,0.7); }
+  });
+
+  // Landau–Ramanujan density of sum-of-two-squares radii (Gaussian case)
+  const K=0.7642236;
+  const dens=(MAX_N>2)? (K/Math.sqrt(Math.log(MAX_N))) : 0;
+  const splitLbl=latticeMode==='eisenstein'?'p≡1 mod3':'p≡1 mod4';
+  const inertLbl=latticeMode==='eisenstein'?'q≡2 mod3':'q≡3 mod4';
+
+  el.innerHTML=`<div class="info-head" style="color:#7dff9e">◈ PRIME WAVE  [W]</div>
+<div style="color:#33ff66">● visible prime (${splitLbl}) · ${vis}</div>
+<div style="color:#ff3344">● hidden/inert (${inertLbl}) · ${hid}</div>
+<div style="color:#ffaa22">● impostor (pop=${singlePop}, composite) · ${imp}</div>
+<div style="margin-top:4px;color:#8fb8a0">visible ≈ hidden (Dirichlet ½ : ½)</div>
+<div style="color:#6a9a7a">Landau–Ramanujan dens ≈ ${dens.toFixed(3)}</div>
+<div class="info-cost">wave shows the split half · misses the inert half</div>`;
+}
+// ¹ one split prime to the first power: ∏(2b+1)=3, times |units| (4 or 6)
+
 // ── Hotkey panel ──────────────────────────────────────────────────────────
 function updateHKPanel(){
   const p=document.getElementById('hotkeyPanel'); if(!p) return;
@@ -1022,6 +1084,7 @@ function updateHKPanel(){
     row('f','Factor fingerprint',showFP)+
     row('g',(latticeMode==='eisenstein'?'Eisenstein':'Gaussian')+' primes',showGauss)+
     row('e','Euler factor (hover)',showEuler)+
+    row('w','Prime wave',showWave)+
     `<div style="height:6px"></div>`+
     row('h','Eisenstein 6-arm',latticeMode==='eisenstein')+
     `<div class="hk-row ${TWIST!==0?'on':''}"><span class="hk-key">[ ]</span>Twist τ = ${TWIST.toFixed(2)}${TWIST!==0?' · \\ reset':''}</div>`;
@@ -1115,6 +1178,7 @@ function handleKey(k){
   if(k==='f'){ showFP=!showFP;       buildFingerprint(currentMaxN); updateHKPanel(); }
   if(k==='g'){ showGauss=!showGauss; buildGauss(currentMaxN);       updateHKPanel(); }
   if(k==='e'){ showEuler=!showEuler; buildEuler(hoveredPoint);      updateHKPanel(); }
+  if(k==='w'){ showWave=!showWave;   buildWave(currentMaxN);        updateHKPanel(); }
   // Lattice toggle — rebuild from the new MAX_N window
   if(k==='h'){ latticeMode = latticeMode==='square'?'eisenstein':'square';
                buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); }
@@ -1132,10 +1196,10 @@ window.viz = {
   key(k){ handleKey(k); },
   setTwist(v){ TWIST=v; buildScene(currentMaxN); updateHKPanel(); },
   setLattice(m){ latticeMode=m; buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); },
-  reset(){ showImag=showTri=showArc=showChains=showInt=showArch=showTheo=showFP=showGauss=showEuler=false;
+  reset(){ showImag=showTri=showArc=showChains=showInt=showArch=showTheo=showFP=showGauss=showEuler=showWave=false;
            latticeMode='square'; TWIST=0; buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); },
   state(){ return {latticeMode,TWIST,orbitTheta,orbitPhi,orbitR,currentMaxN,
-           active:{i:showImag,m:showTri,l:showArc,p:showChains,c:showInt,a:showArch,t:showTheo,f:showFP,g:showGauss,e:showEuler}}; }
+           active:{i:showImag,m:showTri,l:showArc,p:showChains,c:showInt,a:showArch,t:showTheo,f:showFP,g:showGauss,e:showEuler,w:showWave}}; }
 };
 
 // ── Orbit controls ────────────────────────────────────────────────────────
