@@ -66,6 +66,7 @@
   #interiorInfo { bottom:52px; border:1px solid rgba(50,255,100,.25); color:#55ee88; right:270px; }
   #archSpiralInfo { bottom:52px; border:1px solid rgba(255,180,40,.3); color:#ffcc55; right:520px; }
   #theoInfo       { bottom:52px; border:1px solid rgba(255,80,200,.3); color:#ff88dd; right:270px; }
+  #latticeInfo     { top:24px;   right:18px; border:1px solid rgba(255,180,80,.32); color:#ffcf8a; max-width:252px; }
   #fingerprintInfo { bottom:52px; left:18px;  border:1px solid rgba(255,120,235,.3); color:#ff9ae0; }
   #gaussInfo       { bottom:52px; left:258px; border:1px solid rgba(50,255,190,.3);  color:#55ffcc; }
   #eulerInfo       { bottom:168px; left:18px; border:1px solid rgba(120,200,255,.35); color:#9ac8ff; max-width:270px; }
@@ -83,7 +84,7 @@
   <div class="legend-row"><div class="dot blue"></div><div>Conical helix spine</div></div>
   <hr class="hr">
   <div id="hotkeyPanel"></div>
-  <div class="hint">Hover · Drag · Scroll zoom<br>Dbl-click: resume auto-rotate</div>
+  <div class="hint">Hover · Drag · Scroll zoom · Dbl-click rotate<br>H lattice · [ ] twist · \ reset</div>
 </div>
 
 <div id="tooltip">
@@ -103,6 +104,7 @@
 <div id="fingerprintInfo" class="info-panel"></div>
 <div id="gaussInfo"       class="info-panel"></div>
 <div id="eulerInfo"       class="info-panel"></div>
+<div id="latticeInfo"     class="info-panel"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -204,6 +206,13 @@ let allPoints=[], currentMaxN=0, rebuildScheduled=false, hoveredPoint=null;
 let ringPop={}, ringPopMax=1;   // ring population n → #gold points at height n
 let showImag=false, showTri=false, showArc=false, showChains=false, showInt=false;
 let showArch=false, showTheo=false, showFP=false, showGauss=false, showEuler=false;
+let latticeMode='square';   // 'square' (ℤ[i], 4 arms) | 'eisenstein' (ℤ[ω], 6 arms)
+let TWIST=0;                // angular shear per unit radius (parastichy knob)
+const SQRT3=Math.sqrt(3);
+// Lattice-aware norm: Gaussian a²+b²  vs  Eisenstein (Löschian) a²−ab+b²
+function latticeNorm(a,b){ return latticeMode==='eisenstein' ? a*a-a*b+b*b : a*a+b*b; }
+// A rational prime that stays inert (prime) in the ring: q≡3 mod4 (ℤ[i]) / q≡2 mod3 (ℤ[ω])
+function isInertHeight(n){ return isPrimeInt(n) && (latticeMode==='eisenstein' ? n%3===2 : n%4===3); }
 let mouseX=-9999, mouseY=-9999;
 const _v=new THREE.Vector3();
 
@@ -230,19 +239,28 @@ function buildScene(MAX_N){
 
   const perfPos=[], impPos=[], spineRings=new Set();
 
-  for(let a=-MAX_N;a<=MAX_N;a++){
-    for(let b=-MAX_N;b<=MAX_N;b++){
-      const r2=a*a+b*b;
-      if(r2===0||r2>MAX_N*MAX_N) continue;
-      const r=Math.sqrt(r2);
-      if(isPerfectSquare(r2)){
+  // Eisenstein's hexagonal basis needs a wider integer window to fill radius MAX_N
+  const RANGE = latticeMode==='eisenstein' ? Math.ceil(MAX_N*1.5) : MAX_N;
+  for(let a=-RANGE;a<=RANGE;a++){
+    for(let b=-RANGE;b<=RANGE;b++){
+      const norm2 = latticeNorm(a,b);
+      if(norm2===0 || norm2>MAX_N*MAX_N) continue;
+      const r=Math.sqrt(norm2);                 // height = radius on the cone
+      // base-plane coordinate of the lattice element
+      let bx,bz;
+      if(latticeMode==='eisenstein'){ bx=a-b/2; bz=b*SQRT3/2; }
+      else { bx=a; bz=b; }
+      const th0=Math.atan2(bz,bx), th=th0+TWIST*r;   // apply twist shear
+      const px=r*Math.cos(th), pz=r*Math.sin(th), py=r;
+      const perfect=isPerfectSquare(norm2);
+      if(perfect){
         const ri=Math.round(r);
-        perfPos.push(a,ri,b);
+        perfPos.push(px,py,pz);
         spineRings.add(ri);
-        allPoints.push({px:a,py:ri,pz:b,a,b,r:ri,isPerfect:true});
+        allPoints.push({px,py,pz,a,b,norm2,r:ri,isPerfect:true});
       } else {
-        impPos.push(a,r,b);
-        allPoints.push({px:a,py:r,pz:b,a,b,r,isPerfect:false});
+        impPos.push(px,py,pz);
+        allPoints.push({px,py,pz,a,b,norm2,r,isPerfect:false});
       }
     }
   }
@@ -265,7 +283,7 @@ function buildScene(MAX_N){
   sceneGroup.add(new THREE.Points(ig,new THREE.PointsMaterial({color:0x22ddff,size:.22,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.45,transparent:true})));
 
   const hPts=[];
-  for(let t=.15;t<=MAX_N*.97;t+=.03) hPts.push(new THREE.Vector3(t*Math.cos(t),t,t*Math.sin(t)));
+  for(let t=.15;t<=MAX_N*.97;t+=.03){ const w=t*(1+TWIST); hPts.push(new THREE.Vector3(t*Math.cos(w),t,t*Math.sin(w))); }
   sceneGroup.add(mkLine(hPts,0x1133aa,.75));
   sceneGroup.add(mkLine(hPts,0x2244cc,.22));
 
@@ -311,6 +329,28 @@ function buildScene(MAX_N){
   if(showArc   && hoveredPoint) buildArcViz(hoveredPoint);
   if(showTri   && hoveredPoint) buildTriMap(hoveredPoint);
   if(showEuler && hoveredPoint) buildEuler(hoveredPoint);
+  updateLatticeInfo();
+}
+
+// Panel describing the active ring / twist (shown only when non-default)
+function updateLatticeInfo(){
+  const el=document.getElementById('latticeInfo'); if(!el) return;
+  if(latticeMode==='square' && TWIST===0){ el.style.display='none'; return; }
+  el.style.display='block';
+  let h='';
+  if(latticeMode==='eisenstein'){
+    h+=`<div class="info-head" style="color:#ffb84d">◈ EISENSTEIN ℤ[ω]  [H]</div>
+<div>ω = e^{iπ/3} · units {±1,±ω,±ω²}</div>
+<div style="color:#ffcf8a">|ℤ[ω]ˣ| = 6 → six arms</div>
+<div>norm a²−ab+b² (Löschian)</div>
+<div style="color:#cc9955">split primes: p ≡ 1 (mod 3)</div>`;
+  }
+  if(TWIST!==0){
+    if(latticeMode!=='eisenstein') h+=`<div class="info-head" style="color:#9fd0ff">◈ TWIST  [ ] \\ </div>`;
+    h+=`<div style="margin-top:${latticeMode==='eisenstein'?'6px':'0'};color:#9fd0ff">τ = ${TWIST.toFixed(2)} · arms → parastichies</div>
+<div style="color:#55708c">count ← continued-fraction of τ</div>`;
+  }
+  el.innerHTML=h;
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -364,7 +404,7 @@ function buildTriMap(p){
   if(!showTri||!p) return;
 
   const O=new THREE.Vector3(0,0,0);
-  const foot=new THREE.Vector3(p.a,0,p.b);
+  const foot=new THREE.Vector3(p.px,0,p.pz);    // twisted base projection
   const pt=new THREE.Vector3(p.px,p.py,p.pz);
 
   triGroup.add(mkLine([O,foot,pt,O],0x00ff88,.8));
@@ -396,7 +436,7 @@ function buildTriMap(p){
 
   partners.forEach(q=>{
     triGroup.add(mkLine([O,new THREE.Vector3(q.px,q.py,q.pz)],0xffaa00,.38));
-    const qf=new THREE.Vector3(q.a,0,q.b);
+    const qf=new THREE.Vector3(q.px,0,q.pz);
     triGroup.add(mkLine([O,qf,new THREE.Vector3(q.px,q.py,q.pz)],0xffcc44,.22));
     const s=new THREE.Mesh(new THREE.SphereGeometry(.3,6,6),new THREE.MeshBasicMaterial({color:0xffcc00,opacity:.55,transparent:true,blending:THREE.AdditiveBlending}));
     s.position.set(q.px,q.py,q.pz); triGroup.add(s);
@@ -864,13 +904,17 @@ function buildGauss(MAX_N){
   if(!showGauss){ el.style.display='none'; return; }
   el.style.display='block';
 
+  // Generalized to both rings:
+  //  emerald = split-prime atoms (norm is a rational prime) — never a perfect square
+  //  orange  = inert rational primes (q≡3 mod4 in ℤ[i], q≡2 mod3 in ℤ[ω])
   const offPos=[], axisPos=[]; let cOff=0, cAxis=0;
   for(const p of allPoints){
-    if(isGaussPrime(p.a,p.b)){
-      if(p.a===0||p.b===0){ axisPos.push(p.px,p.py,p.pz); cAxis++; }
-      else { offPos.push(p.px,p.py,p.pz); cOff++; }
-    }
+    if(!p.isPerfect && isPrimeInt(p.norm2)){ offPos.push(p.px,p.py,p.pz); cOff++; }
+    else if(p.isPerfect && isInertHeight(p.r)){ axisPos.push(p.px,p.py,p.pz); cAxis++; }
   }
+  const ringLbl = latticeMode==='eisenstein' ? 'ℤ[ω]' : 'ℤ[i]';
+  const inertLbl= latticeMode==='eisenstein' ? 'q≡2 mod3' : 'q≡3 mod4';
+  const splitLbl= latticeMode==='eisenstein' ? 'p≡1 mod3 splits' : 'p≡1 mod4 splits';
   const g1=new THREE.BufferGeometry(); g1.setAttribute('position',new THREE.Float32BufferAttribute(offPos,3));
   gaussGroup.add(new THREE.Points(g1,new THREE.PointsMaterial({color:0x33ffbb,size:.5,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.9,transparent:true})));
   gaussGroup.add(new THREE.Points(g1,new THREE.PointsMaterial({color:0x22ddaa,size:1.7,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.16,transparent:true})));
@@ -878,12 +922,12 @@ function buildGauss(MAX_N){
   gaussGroup.add(new THREE.Points(g2,new THREE.PointsMaterial({color:0xff8a33,size:.7,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.95,transparent:true})));
   gaussGroup.add(new THREE.Points(g2,new THREE.PointsMaterial({color:0xff8a33,size:2.2,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.14,transparent:true})));
 
-  el.innerHTML=`<div class="info-head" style="color:#44ffcc">◈ GAUSSIAN PRIMES  [G]</div>
-<div>atoms of ℤ[i] — factoring = finding these</div>
-<div style="color:#33ffbb">● off-axis: norm prime (2, p≡1) · ${cOff.toLocaleString()}</div>
-<div style="color:#ff8a33">● on-axis: q≡3 mod4 inert · ${cAxis.toLocaleString()}</div>
-<div style="margin-top:4px;color:#668899">p≡1 splits: p=(a+bi)(a−bi)</div>
-<div style="color:#557788">q≡3 stays prime (no two-square rep)</div>`;
+  el.innerHTML=`<div class="info-head" style="color:#44ffcc">◈ ${ringLbl} PRIMES  [G]</div>
+<div>atoms of ${ringLbl} — factoring = finding these</div>
+<div style="color:#33ffbb">● split: norm prime · ${cOff.toLocaleString()}</div>
+<div style="color:#ff8a33">● inert: ${inertLbl} · ${cAxis.toLocaleString()}</div>
+<div style="margin-top:4px;color:#668899">${splitLbl}: p=ππ̄</div>
+<div style="color:#557788">inert primes stay prime in ${ringLbl}</div>`;
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -899,6 +943,14 @@ function buildEuler(p){
   const el=document.getElementById('eulerInfo');
   if(!showEuler||!p||!p.isPerfect){ el.style.display='none'; return; }
   el.style.display='block';
+
+  // The two-squares → gcd argument is exact only in the untwisted Gaussian frame
+  if(latticeMode!=='square' || TWIST!==0){
+    el.innerHTML=`<div class="info-head" style="color:#9ac8ff">◈ EULER FACTOR  [E]</div>
+<div>defined in ℤ[i] (square lattice,</div>
+<div>no twist) — press H / reset \\ </div>`;
+    return;
+  }
 
   const n=p.r, N=n*n;
   // Distinct unordered non-negative representations of N = a²+b²
@@ -968,8 +1020,11 @@ function updateHKPanel(){
     row('t','Spiral of Theodorus',showTheo)+
     `<div style="height:6px"></div>`+
     row('f','Factor fingerprint',showFP)+
-    row('g','Gaussian primes',showGauss)+
-    row('e','Euler factor (hover)',showEuler);
+    row('g',(latticeMode==='eisenstein'?'Eisenstein':'Gaussian')+' primes',showGauss)+
+    row('e','Euler factor (hover)',showEuler)+
+    `<div style="height:6px"></div>`+
+    row('h','Eisenstein 6-arm',latticeMode==='eisenstein')+
+    `<div class="hk-row ${TWIST!==0?'on':''}"><span class="hk-key">[ ]</span>Twist τ = ${TWIST.toFixed(2)}${TWIST!==0?' · \\ reset':''}</div>`;
 }
 
 buildScene(maxNFromOrbit(orbitR));
@@ -1007,21 +1062,25 @@ function findNearest(){
 }
 
 function showTip(p,sx,sy){
+  const eis=latticeMode==='eisenstein';
   tooltip.className=p.isPerfect?'perfect':'imperfect';
-  ttType.textContent=p.isPerfect?'▲ Pythagorean Point':'◇ Imperfect Sum';
-  ttCoords.textContent=`x = ${p.a},  y = ${p.b}`;
+  ttType.textContent=p.isPerfect?(eis?'▲ Löschian Point':'▲ Pythagorean Point'):'◇ Imperfect Sum';
+  ttCoords.textContent=eis?`a = ${p.a},  b = ${p.b}  (a+bω)`:`x = ${p.a},  y = ${p.b}`;
   ttZ.textContent=p.isPerfect?`z = ${p.r}  (integer ✓)`:`z = ${p.r.toFixed(6)}`;
+  const normEq=eis?`${p.a}²−${p.a}·${p.b}+${p.b}² = ${p.norm2}`:`${p.a}² + ${p.b}² = ${p.norm2}`;
   if(p.isPerfect){
-    ttEq.textContent=`${p.a}² + ${p.b}² = ${p.a*p.a+p.b*p.b} = ${p.r}²`;
+    ttEq.textContent=`${normEq} = ${p.r}²`;
     const g=gcd(Math.abs(p.a),Math.abs(p.b));
-    ttPrim.textContent=g>1?`prim (${p.a/g},${p.b/g},${p.r/g}) ×${g}`:'primitive triple';
-    const n=p.r, P=ringPop[n]||0, p1=primes1mod4(n);
+    ttPrim.textContent=(!eis&&g>1)?`prim (${p.a/g},${p.b/g},${p.r/g}) ×${g}`:(eis?'Löschian = a²−ab+b²':'primitive triple');
+    const n=p.r, P=ringPop[n]||0;
+    const sp=eis?[...new Set(factorizeInt(n).filter(x=>x%3===1))]:primes1mod4(n);
+    const lbl=eis?'≡1 mod3':'≡1 mod4';
     ttFac.textContent=`n=${n}=${factorStr(n)} · ring ${P}pts`
-      + (p1.length?` · ≡1:${p1.join(',')}`:'');
+      + (sp.length?` · ${lbl}:${sp.join(',')}`:'');
   } else {
-    ttEq.textContent=`${p.a}² + ${p.b}² = ${p.a*p.a+p.b*p.b}`;
+    ttEq.textContent=normEq;
     ttPrim.textContent='';
-    ttFac.textContent=isGaussPrime(p.a,p.b)?`Gaussian prime · norm ${p.a*p.a+p.b*p.b}`:'';
+    ttFac.textContent=isPrimeInt(p.norm2)?`${eis?'Eisenstein':'Gaussian'} prime · norm ${p.norm2}`:'';
   }
   tooltip.style.display='block';
   const right=sx+220>innerWidth;
@@ -1044,8 +1103,8 @@ function updateHl(p){
 }
 
 // ── Keyboard ──────────────────────────────────────────────────────────────
-window.addEventListener('keydown',e=>{
-  const k=e.key.toLowerCase();
+function handleKey(k){
+  k=k.toLowerCase();
   if(k==='i'){ showImag=!showImag;   buildImag(currentMaxN);        updateHKPanel(); }
   if(k==='m'){ showTri=!showTri;     buildTriMap(hoveredPoint);     updateHKPanel(); }
   if(k==='l'){ showArc=!showArc;     buildArcViz(hoveredPoint);     updateHKPanel(); }
@@ -1056,7 +1115,28 @@ window.addEventListener('keydown',e=>{
   if(k==='f'){ showFP=!showFP;       buildFingerprint(currentMaxN); updateHKPanel(); }
   if(k==='g'){ showGauss=!showGauss; buildGauss(currentMaxN);       updateHKPanel(); }
   if(k==='e'){ showEuler=!showEuler; buildEuler(hoveredPoint);      updateHKPanel(); }
-});
+  // Lattice toggle — rebuild from the new MAX_N window
+  if(k==='h'){ latticeMode = latticeMode==='square'?'eisenstein':'square';
+               buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); }
+  // Twist tension
+  if(k==='['){ TWIST=Math.max(-0.30, TWIST-0.01); buildScene(currentMaxN); updateHKPanel(); }
+  if(k===']'){ TWIST=Math.min( 0.30, TWIST+0.01); buildScene(currentMaxN); updateHKPanel(); }
+  if(k==='\\'){ TWIST=0; buildScene(currentMaxN); updateHKPanel(); }
+}
+window.addEventListener('keydown',e=>{ handleKey(e.key); });
+
+// ── Minimal programmatic API (for demos / deterministic captures) ──────────
+window.viz = {
+  setView(o){ if(o.theta!=null)orbitTheta=o.theta; if(o.phi!=null)orbitPhi=o.phi; if(o.R!=null){orbitR=o.R; buildScene(maxNFromOrbit(orbitR));} autoRotate=false; },
+  autoRotate(v){ autoRotate=!!v; },
+  key(k){ handleKey(k); },
+  setTwist(v){ TWIST=v; buildScene(currentMaxN); updateHKPanel(); },
+  setLattice(m){ latticeMode=m; buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); },
+  reset(){ showImag=showTri=showArc=showChains=showInt=showArch=showTheo=showFP=showGauss=showEuler=false;
+           latticeMode='square'; TWIST=0; buildScene(maxNFromOrbit(orbitR)); updateHKPanel(); },
+  state(){ return {latticeMode,TWIST,orbitTheta,orbitPhi,orbitR,currentMaxN,
+           active:{i:showImag,m:showTri,l:showArc,p:showChains,c:showInt,a:showArch,t:showTheo,f:showFP,g:showGauss,e:showEuler}}; }
+};
 
 // ── Orbit controls ────────────────────────────────────────────────────────
 let isDragging=false,lastX=0,lastY=0,lastTD=0;
